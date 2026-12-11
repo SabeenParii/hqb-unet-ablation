@@ -1,0 +1,32 @@
+Paper 1 - experiment E4 (bottleneck that the network must use, with a mapping that trains), written before any of these runs was trained.
+
+Motivation: in E3 (VinDr-Mammo, radiologist masks, skip connections) replacing the four-value code changed the Dice by at most 0.004,
+so the networks bypassed the slot; in E2 (no skip connections) the code mattered, but E2 used 84 hospital test images, rule-based
+masks and five seeds, and its intervals were wide (circuit minus Dense up to 0.036 Dice). With Adam at 1e-4 the angles of the circuit
+moved little (W1 weight audit). E4 therefore tests the circuit where the decoder depends on the code and the mapping can train, with
+radiologist masks and out-of-fold evaluation of all 596 images, and it adds an entanglement-free control.
+Data and folds: exactly as E3 (VinDr-Mammo images with the UEF radiologist breast masks, 596 images of 573 exams, five folds by exam,
+fold k test, fold k+1 validation, the other three training; target region: breast without pectoral muscle; 256 x 256).
+Architecture: the E3 networks without skip connections (as E2), so all information reaching the decoder passes through the four
+values. Mapping (four-to-four slot) learns with an effective learning rate 100 times that of the rest of the network, exactly as W1:
+every slot weight is stored as v = w / 100 and used as w = 100 v; initial effective weights equal those of the standard model.
+Models (4): HQB-UNet (four-qubit, two-layer circuit, 24 angles, 20 effective), HQB-noent (the same circuit with every CNOT gate removed,
+same 24 angles and same initial values; its four outputs are single-qubit functions), HQB-cls (Dense(4, tanh), 20 weights),
+HQB-trig (tanh(A cos((pi/2) x + phi)), 20 weights). Seeds 0-4 in every fold: 4 x 5 x 5 = 100 runs.
+Matched initialization: all layers a model shares with HQB-UNet (including the circuit angles for HQB-noent) are overwritten with the
+initial weights of the standard no-skip HQB-UNet of the same seed and checked in every run; a run stops if the check fails.
+Training: exactly as E3 (Adam 1e-4, batch 16, BCE + soft Dice, fp32, Paper 1 augmentation, up to 200 epochs, learning rate halved
+after 4 epochs without improvement of the training loss (minimum 1e-7), early stopping on the validation loss from epoch 15 with
+patience 10, lowest-validation-loss weights evaluated, threshold 0.5). No hyperparameter is tuned on E4 data. A run whose validation
+loss is never finite is recorded as failed and reported; no run is repeated or discarded for its result.
+Primary estimands: HQB-UNet - HQB-cls, HQB-UNet - HQB-trig and HQB-UNet - HQB-noent in mean per-image out-of-fold Dice against the
+radiologist masks over all 596 images. Uncertainty: crossed hierarchical bootstrap over exams and seeds (10,000 replicates,
+numpy default_rng(0)), 95% percentile interval and two-sided bootstrap P, Holm over the three contrasts; resolved if Holm-adjusted
+P < 0.05; equivalence within +/-0.01 Dice if the 90% interval lies inside +/-0.01. Every fold and every seed is reported.
+Secondary (descriptive): mini-MIAS (322 images, expert masks, women as clusters) and the 84 hospital test images (reader 1), same
+contrasts, no fine-tuning, fold models averaged per image and seed; code replacement at test time (constant and swapped codes) to
+confirm that the decoder uses the code; change of the slot weights from initialization (angles wrapped to (-pi, pi]); finite-shot
+readout of HQB-UNet and HQB-noent (100, 1,000, 10,000 shots); seed-sensitivity checks (independent seed resampling, t interval over
+seed-level differences, leave one seed out); comparison with E3 (skip connections, shared rate) is descriptive.
+All runs are reported; none is discarded. Weights are deleted after evaluation; probability maps (uint8) are kept.
+written (UTC): 2026-12-01 07:12:22
